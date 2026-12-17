@@ -1,0 +1,99 @@
+
+████ PARTIE A – Création de la PKI ████
+[init_ca] OpenSSL : OpenSSL 3.0.13 30 Jan 2024 (Library: OpenSSL 3.0.13 30 Jan 2024)
+[init_ca] 1/4 clé de la CA racine (ECDSA P-384, chiffrée AES-256)
+[init_ca] 2/4 certificat racine auto-signé (10 ans)
+[init_ca] 3/4 CA intermédiaire signée par la racine (5 ans, pathlen:0, limitée à secuos.lan et 192.168.0.0/16)
+[init_ca] 4/4 listes de révocation initiales
+[init_ca] PKI créée dans ./pki-demo
+    subject=C = FR, O = Projet SecuOS, CN = Projet SecuOS Root CA
+    notAfter=Dec  4 17:23:05 2036 GMT
+    subject=C = FR, O = Projet SecuOS, CN = Projet SecuOS Issuing CA 1
+    notAfter=Dec  6 17:23:05 2031 GMT
+
+[init_ca] ATTENTION : en production, copier root/root.key et root/root.pass sur un support
+[init_ca] ATTENTION : hors ligne (clé USB chiffrée au coffre) puis les SUPPRIMER de ce serveur.
+[init_ca] ATTENTION : La racine ne sert qu'à signer l'intermédiaire et à publier sa CRL.
+
+████ PARTIE B – Émission des certificats ████
+[issue_cert] clé ec générée : ./pki-demo/certs/web/web.key
+[issue_cert] certificat server émis : ./pki-demo/certs/web/web.crt
+    serial=8091C2E010969B25FA5B0ED0653F9B97
+    subject=C = FR, O = Projet SecuOS, OU = server, CN = web
+    notAfter=Jun 24 17:23:05 2027 GMT
+    X509v3 Extended Key Usage: 
+        TLS Web Server Authentication
+    X509v3 Subject Alternative Name: 
+        DNS:web.secuos.lan, DNS:www.secuos.lan, IP Address:192.168.56.10
+[issue_cert] clé ec générée : ./pki-demo/certs/ldap/ldap.key
+[issue_cert] certificat server émis : ./pki-demo/certs/ldap/ldap.crt
+    serial=8091C2E010969B25FA5B0ED0653F9B98
+    subject=C = FR, O = Projet SecuOS, OU = server, CN = ldap
+    notAfter=Jun 24 17:23:05 2027 GMT
+    X509v3 Extended Key Usage: 
+        TLS Web Server Authentication
+    X509v3 Subject Alternative Name: 
+        DNS:ldap.secuos.lan
+[issue_cert] clé ec générée : ./pki-demo/certs/mail/mail.key
+[issue_cert] certificat server émis : ./pki-demo/certs/mail/mail.crt
+    serial=8091C2E010969B25FA5B0ED0653F9B99
+    subject=C = FR, O = Projet SecuOS, OU = server, CN = mail
+    notAfter=Jun 24 17:23:05 2027 GMT
+    X509v3 Extended Key Usage: 
+        TLS Web Server Authentication
+    X509v3 Subject Alternative Name: 
+        DNS:mail.secuos.lan, DNS:smtp.secuos.lan, DNS:imap.secuos.lan
+[issue_cert] clé ec générée : ./pki-demo/certs/admin-alice/admin-alice.key
+[issue_cert] certificat client émis : ./pki-demo/certs/admin-alice/admin-alice.crt
+    serial=8091C2E010969B25FA5B0ED0653F9B9A
+    subject=C = FR, O = Projet SecuOS, OU = client, CN = admin-alice
+    notAfter=Jun 24 17:23:05 2027 GMT
+    X509v3 Extended Key Usage: 
+        TLS Web Client Authentication
+    X509v3 Subject Alternative Name: 
+        DNS:alice.secuos.lan
+Bilan : 4 émis, 0 déjà présents, 0 en échec
+
+████ PARTIE B – Démonstration TLS / mTLS ████
+== Serveur web.secuos.lan avec le certificat de la PKI ==
+1. Client légitime -> web.secuos.lan            OK     ✔  (Verify return code: 0 (ok))
+2. Client attend banque.fr (mauvais nom)         REFUS  ✔  (Verification error: hostname mismatch)
+== Attaquant : certificat auto-signé pour web.secuos.lan ==
+3. Faux certificat (hors PKI)                    REFUS  ✔  (Verification error: self-signed certificate)
+== Serveur en authentification mutuelle (mTLS) ==
+4. Client avec certificat admin-alice            OK     ✔  (Verify return code: 0 (ok))
+5. Client sans certificat                        REFUS  ✔  (serveur : alert certificate required)
+
+████ PARTIE C – Révocation et renouvellement ████
+
+── 1. Émission d'un certificat client pour le stagiaire ──
+[issue_cert] certificat client émis : ./pki-demo/certs/stagiaire/stagiaire.crt
+    serial=8091C2E010969B25FA5B0ED0653F9B9C
+   Accès mTLS du stagiaire                 OK     ✔  (HTTP/1.0 200 ok)
+   OCSP :
+  /tmp/tmp.80w4Y1xmm6/stagiaire.crt: good
+
+── 2. Portable volé : révocation pour compromission de la clé ──
+[revoke] certificat 8091C2E010969B25FA5B0ED0653F9B9C révoqué (raison : keyCompromise)
+[revoke] CRL publiée : ./pki-demo/crl/ca.crl (1 certificat(s) révoqué(s), prochaine mise à jour : Dec 14 17:23:11 2026 GMT)
+
+── 3. L'attaquant réessaie avec le certificat et la clé volés ──
+   Accès mTLS avec le certificat volé     REFUS  ✔  (alert certificate revoked)
+   OCSP :
+  /tmp/tmp.80w4Y1xmm6/stagiaire.crt: revoked
+  Reason: keyCompromise
+
+── 4. Renouvellement du certificat du serveur web ──
+[renew] web : renouvellement (server, SAN : web.secuos.lan www.secuos.lan 192.168.56.10)
+[renew] web : ancien certificat 8091C2E010969B25FA5B0ED0653F9B97 révoqué (superseded), archivé dans ./pki-demo/archive/web-8091C2E010969B25FA5B0ED0653F9B97
+   série 8091C2E010969B25FA5B0ED0653F9B97  ->  8091C2E010969B25FA5B0ED0653F9B9D
+
+── 5. Audit de la PKI ──
+  ldap                         OK     valide, non révoqué, expire dans 198 jours
+  mail                         OK     valide, non révoqué, expire dans 198 jours
+  ocsp-responder               OK     valide, non révoqué, expire dans 198 jours
+  web                          OK     valide, non révoqué, expire dans 199 jours
+== Base de la CA ==
+  5 certificat(s) valide(s), 2 révoqué(s) dans db/index.txt
+
+Bilan : 0 erreur(s), 1 alerte(s)
